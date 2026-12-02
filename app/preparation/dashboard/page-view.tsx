@@ -25,7 +25,7 @@ const timeFormat = new Intl.DateTimeFormat("en-IN", {
 });
 
 export function PreparationDashboardView() {
-  const { hydrated, history, stats, actions } = usePreparation();
+  const { hydrated, history, stats, actions, error } = usePreparation();
 
   if (!hydrated) {
     return (
@@ -116,6 +116,15 @@ export function PreparationDashboardView() {
           </button>
         </div>
       </header>
+
+      {error ? (
+        <div
+          role="alert"
+          className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+        >
+          {error}
+        </div>
+      ) : null}
 
       <section
         className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${bannerClass} p-6 text-white shadow-lg`}

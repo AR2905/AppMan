@@ -7,11 +7,12 @@ import {
   type PreparationStack,
   type PreparationTab,
   type PreparationTopic,
+  type PriorityLevel,
 } from "@/app/lib/preparation-data";
 import { getOverallStats } from "@/app/lib/preparation-utils";
 
-const STORAGE_KEY = "job-toolkit-preparation-v1";
-const SCHEMA_VERSION = 1;
+const PREPARATION_API = "/api/preparation";
+const SAVE_DELAY_MS = 400;
 
 export type PreparationHistoryPoint = {
   at: string;
@@ -25,6 +26,8 @@ type PreparationState = {
   tabs: PreparationTab[];
   checked: Record<string, boolean>;
   history: PreparationHistoryPoint[];
+  saving: boolean;
+  error: string;
 };
 
 const serverSnapshot: PreparationState = {
@@ -32,6 +35,8 @@ const serverSnapshot: PreparationState = {
   tabs: DEFAULT_TABS,
   checked: {},
   history: [],
+  saving: false,
+  error: "",
 };
 
 let snapshot: PreparationState = serverSnapshot;
@@ -73,77 +78,194 @@ function makeHistoryPoint(
   };
 }
 
-function persist(next: PreparationState): void {
-  try {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        version: SCHEMA_VERSION,
-        tabs: next.tabs,
-        checked: next.checked,
-        history: next.history,
-      }),
-    );
-  } catch {
-    return;
-  }
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingSave: PreparationState | null = null;
+let saveInFlight = false;
+
+function setSyncState(
+  patch: Partial<Pick<PreparationState, "saving" | "error">>,
+): void {
+  snapshot = { ...snapshot, ...patch };
+  emit();
 }
 
-function readStored(): PreparationState | null {
+function scheduleSave(next: PreparationState): void {
+  pendingSave = next;
+  setSyncState({ saving: true, error: "" });
+
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    void flushSave();
+  }, SAVE_DELAY_MS);
+}
+
+async function flushSave(): Promise<void> {
+  if (saveInFlight || !pendingSave) return;
+
+  saveInFlight = true;
+
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
+    while (pendingSave) {
+      const current = pendingSave;
+      pendingSave = null;
 
-    const parsed = JSON.parse(raw) as {
-      version?: number;
-      tabs?: PreparationTab[];
-      checked?: Record<string, boolean>;
-      history?: PreparationHistoryPoint[];
-    };
+      const response = await fetch(PREPARATION_API, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tabs: current.tabs,
+          checked: current.checked,
+          history: current.history,
+        }),
+      });
 
-    if (
-      parsed.version !== SCHEMA_VERSION ||
-      !Array.isArray(parsed.tabs) ||
-      !parsed.checked ||
-      typeof parsed.checked !== "object"
-    ) {
-      return null;
+      if (!response.ok) {
+        let message = "Could not save preparation progress.";
+
+        try {
+          const data = (await response.json()) as { error?: string };
+          if (data.error) message = data.error;
+        } catch {
+          message = "Could not save preparation progress.";
+        }
+
+        throw new Error(message);
+      }
     }
 
-    return {
-      hydrated: true,
-      tabs: parsed.tabs,
-      checked: parsed.checked,
-      history: Array.isArray(parsed.history) ? parsed.history : [],
-    };
-  } catch {
-    return null;
+    setSyncState({ saving: false, error: "" });
+  } catch (error) {
+    setSyncState({
+      saving: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Could not save preparation progress.",
+    });
+  } finally {
+    saveInFlight = false;
+
+    if (pendingSave && saveTimer === null) {
+      saveTimer = setTimeout(() => {
+        saveTimer = null;
+        void flushSave();
+      }, SAVE_DELAY_MS);
+    }
   }
 }
 
-function hydrate(): void {
+const DEFAULT_STACK_PRIORITIES = new Map<string, PriorityLevel>();
+const DEFAULT_TOPIC_PRIORITIES = new Map<string, PriorityLevel>();
+
+for (const tab of DEFAULT_TABS) {
+  for (const stack of tab.stacks) {
+    DEFAULT_STACK_PRIORITIES.set(stack.id, stack.priority);
+    for (const topic of stack.topics) {
+      DEFAULT_TOPIC_PRIORITIES.set(topic.id, topic.priority);
+    }
+  }
+}
+
+function normalizeTabs(tabs: PreparationTab[]): PreparationTab[] {
+  return tabs.map((tab) => ({
+    ...tab,
+    priorities: tab.priorities ?? [],
+    stacks: tab.stacks.map((stack) => {
+      const priority =
+        stack.priority ?? DEFAULT_STACK_PRIORITIES.get(stack.id) ?? "important";
+
+      return {
+        ...stack,
+        priority,
+        topics: stack.topics.map((topic) => ({
+          ...topic,
+          priority:
+            topic.priority ?? DEFAULT_TOPIC_PRIORITIES.get(topic.id) ?? priority,
+        })),
+      };
+    }),
+  }));
+}
+
+let loadPromise: Promise<void> | null = null;
+
+async function loadPreparation(): Promise<void> {
   if (snapshot.hydrated || typeof window === "undefined") return;
+  if (loadPromise) return loadPromise;
 
-  const stored = readStored();
-  const next: PreparationState = stored ?? {
-    hydrated: true,
-    tabs: DEFAULT_TABS,
-    checked: {},
-    history: [makeHistoryPoint(DEFAULT_TABS, {})],
-  };
+  loadPromise = (async () => {
+    try {
+      const response = await fetch(PREPARATION_API, { cache: "no-store" });
+      const data = (await response.json()) as {
+        tabs?: PreparationTab[] | null;
+        checked?: Record<string, boolean>;
+        history?: PreparationHistoryPoint[];
+        error?: string;
+      };
 
-  snapshot = next;
-  persist(next);
-  emit();
+      if (!response.ok) {
+        throw new Error(data.error || "Could not load preparation progress.");
+      }
+
+      const hasSavedTabs = Array.isArray(data.tabs) && data.tabs.length > 0;
+      const tabs = hasSavedTabs
+        ? normalizeTabs(data.tabs as PreparationTab[])
+        : DEFAULT_TABS;
+      const checked =
+        data.checked && typeof data.checked === "object" ? data.checked : {};
+      const history = Array.isArray(data.history) ? [...data.history] : [];
+
+      if (history.length === 0) {
+        history.push(makeHistoryPoint(tabs, checked));
+      }
+
+      snapshot = {
+        hydrated: true,
+        tabs,
+        checked,
+        history,
+        saving: false,
+        error: "",
+      };
+      emit();
+
+      if (!hasSavedTabs) {
+        scheduleSave(snapshot);
+      }
+    } catch (error) {
+      const tabs = DEFAULT_TABS;
+      const checked = {};
+
+      snapshot = {
+        hydrated: true,
+        tabs,
+        checked,
+        history: [makeHistoryPoint(tabs, checked)],
+        saving: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not load preparation progress.",
+      };
+      emit();
+    } finally {
+      loadPromise = null;
+    }
+  })();
+
+  return loadPromise;
 }
 
 function update(updater: (current: PreparationState) => PreparationState): void {
   if (!snapshot.hydrated) return;
 
   const next = updater(snapshot);
+  if (next === snapshot) return;
+
   snapshot = next;
-  persist(next);
   emit();
+  scheduleSave(next);
 }
 
 function withHistory(next: PreparationState): PreparationState {
@@ -216,7 +338,7 @@ export function usePreparation() {
   const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   useEffect(() => {
-    hydrate();
+    void loadPreparation();
   }, []);
 
   const stats = useMemo(
@@ -314,7 +436,11 @@ export function usePreparation() {
         });
       },
 
-      addStack(tabId: string, name: string): string | null {
+      addStack(
+        tabId: string,
+        name: string,
+        priority: PriorityLevel = "important",
+      ): string | null {
         const trimmed = name.trim();
         if (!trimmed) return null;
 
@@ -325,7 +451,7 @@ export function usePreparation() {
             ...tab,
             stacks: [
               ...tab.stacks,
-              { id, name: trimmed, topics: [] },
+              { id, name: trimmed, priority, topics: [] },
             ],
           })),
         }));
@@ -366,7 +492,12 @@ export function usePreparation() {
         });
       },
 
-      addTopic(tabId: string, stackId: string, title: string): string | null {
+      addTopic(
+        tabId: string,
+        stackId: string,
+        title: string,
+        priority?: PriorityLevel,
+      ): string | null {
         const trimmed = title.trim();
         if (!trimmed) return null;
 
@@ -378,7 +509,12 @@ export function usePreparation() {
               ...stack,
               topics: [
                 ...stack.topics,
-                { id, title: trimmed, checkpoints: [] },
+                {
+                  id,
+                  title: trimmed,
+                  priority: priority ?? stack.priority ?? "important",
+                  checkpoints: [],
+                },
               ],
             })),
           ),
@@ -507,6 +643,8 @@ export function usePreparation() {
     tabs: state.tabs,
     checked: state.checked,
     history: state.history,
+    saving: state.saving,
+    error: state.error,
     stats,
     actions,
   };

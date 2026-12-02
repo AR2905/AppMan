@@ -19,8 +19,55 @@ import {
   PreparationRing,
   ProgressBar,
 } from "@/app/components/preparation-progress";
+import {
+  PRIORITY_LABELS,
+  PRIORITY_ORDER,
+  type PreparationStack,
+  type PreparationTopic,
+  type PriorityLevel,
+} from "@/app/lib/preparation-data";
 import { getTabStats, type StackStats } from "@/app/lib/preparation-utils";
 import { usePreparation } from "@/app/lib/use-preparation";
+
+const PRIORITY_LEVELS = (Object.keys(PRIORITY_ORDER) as PriorityLevel[]).sort(
+  (a, b) => PRIORITY_ORDER[a] - PRIORITY_ORDER[b],
+);
+
+const PRIORITY_STYLES: Record<PriorityLevel, string> = {
+  "must-master":
+    "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
+  "must-know":
+    "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+  important: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
+  advanced:
+    "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
+  "good-to-know":
+    "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300",
+};
+
+type PriorityFilter = PriorityLevel | "all";
+type StackSort = "default" | "priority" | "progress" | "name";
+
+const SORT_OPTIONS: { value: StackSort; label: string }[] = [
+  { value: "default", label: "Checklist order" },
+  { value: "priority", label: "Priority (high to low)" },
+  { value: "progress", label: "Progress (least done)" },
+  { value: "name", label: "Name (A-Z)" },
+];
+
+function resolveStackPriority(stack: PreparationStack): PriorityLevel {
+  return stack.priority ?? "important";
+}
+
+function PriorityBadge({ priority }: { priority: PriorityLevel }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${PRIORITY_STYLES[priority]}`}
+    >
+      {PRIORITY_LABELS[priority]}
+    </span>
+  );
+}
 
 function InlineAdd({
   label,
@@ -262,9 +309,12 @@ function StackProgressMap({
 }
 
 export function PreparationView() {
-  const { hydrated, tabs, checked, stats, actions } = usePreparation();
+  const { hydrated, tabs, checked, stats, actions, saving, error } =
+    usePreparation();
   const [activeTabId, setActiveTabId] = useState("frontend");
   const [query, setQuery] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  const [sortBy, setSortBy] = useState<StackSort>("default");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
@@ -273,10 +323,17 @@ export function PreparationView() {
     [activeTab, checked],
   );
 
+  function clearFilters() {
+    setQuery("");
+    setPriorityFilter("all");
+    setSortBy("default");
+  }
+
   function scrollToStack(stackId: string) {
     const targetId = `preparation-stack-${stackId}`;
 
     setQuery("");
+    setPriorityFilter("all");
     setCollapsed((current) => ({ ...current, [stackId]: false }));
 
     requestAnimationFrame(() => {
@@ -289,31 +346,90 @@ export function PreparationView() {
 
   const visibleStacks = useMemo(() => {
     if (!activeTab) return [];
-    const search = query.trim().toLowerCase();
-    if (!search) return activeTab.stacks;
 
-    return activeTab.stacks
-      .map((stack) => ({
-        ...stack,
-        topics: stack.topics
-          .map((topic) => ({
-            ...topic,
-            checkpoints: topic.checkpoints.filter(
-              (checkpoint) =>
-                checkpoint.label.toLowerCase().includes(search) ||
-                topic.title.toLowerCase().includes(search) ||
-                stack.name.toLowerCase().includes(search),
-            ),
-          }))
-          .filter(
-            (topic) =>
-              topic.checkpoints.length > 0 ||
+    const search = query.trim().toLowerCase();
+    const statsById = new Map(
+      (tabStats?.stacks ?? []).map((stack) => [stack.id, stack]),
+    );
+
+    const filtered = activeTab.stacks.flatMap((stack) => {
+      const stackPriority = resolveStackPriority(stack);
+      const stackMatchesSearch =
+        search.length === 0 || stack.name.toLowerCase().includes(search);
+
+      const topics = stack.topics
+        .map((topic) => {
+          const topicPriority = topic.priority ?? stackPriority;
+          const matchesPriority =
+            priorityFilter === "all" || topicPriority === priorityFilter;
+
+          if (!matchesPriority) return null;
+
+          if (!search) {
+            return { ...topic, priority: topicPriority };
+          }
+
+          const checkpoints = topic.checkpoints.filter(
+            (checkpoint) =>
+              checkpoint.label.toLowerCase().includes(search) ||
               topic.title.toLowerCase().includes(search) ||
-              stack.name.toLowerCase().includes(search),
-          ),
-      }))
-      .filter((stack) => stack.topics.length > 0);
-  }, [activeTab, query]);
+              stackMatchesSearch,
+          );
+
+          if (
+            checkpoints.length === 0 &&
+            !topic.title.toLowerCase().includes(search) &&
+            !stackMatchesSearch
+          ) {
+            return null;
+          }
+
+          return { ...topic, priority: topicPriority, checkpoints };
+        })
+        .filter((topic): topic is PreparationTopic => topic !== null);
+
+      const stackMatchesPriority =
+        priorityFilter === "all" || stackPriority === priorityFilter;
+      const includeEmptyStack =
+        stack.topics.length === 0 && stackMatchesPriority && stackMatchesSearch;
+
+      if (topics.length === 0 && !includeEmptyStack) return [];
+
+      if (sortBy === "priority") {
+        topics.sort(
+          (a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority],
+        );
+      } else if (sortBy === "name") {
+        topics.sort((a, b) => a.title.localeCompare(b.title));
+      }
+
+      return [{ ...stack, priority: stackPriority, topics }];
+    });
+
+    if (sortBy === "priority") {
+      filtered.sort(
+        (a, b) =>
+          PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
+          a.name.localeCompare(b.name),
+      );
+    } else if (sortBy === "name") {
+      filtered.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (sortBy === "progress") {
+      filtered.sort((a, b) => {
+        const aStat = statsById.get(a.id);
+        const bStat = statsById.get(b.id);
+        const aPercent = aStat && aStat.total > 0 ? aStat.percent : 101;
+        const bPercent = bStat && bStat.total > 0 ? bStat.percent : 101;
+
+        return (
+          aPercent - bPercent ||
+          PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]
+        );
+      });
+    }
+
+    return filtered;
+  }, [activeTab, query, priorityFilter, sortBy, tabStats]);
 
   if (!hydrated || !activeTab || !tabStats) {
     return (
@@ -446,7 +562,97 @@ export function PreparationView() {
 
       </section>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+      {error ? (
+        <div
+          role="alert"
+          className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+        >
+          {error}
+        </div>
+      ) : null}
+
+      <div className="mt-6 rounded-2xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              size={14}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search stacks, topics, checkpoints"
+              aria-label="Search preparation checklist"
+              className="w-full rounded-lg border border-zinc-300 bg-white py-2 pl-8 pr-8 text-xs text-zinc-800 outline-none transition focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+            />
+            {query ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setQuery("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              >
+                <X size={12} />
+              </button>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-500">
+              Priority
+              <select
+                value={priorityFilter}
+                onChange={(event) =>
+                  setPriorityFilter(event.target.value as PriorityFilter)
+                }
+                className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-xs font-medium text-zinc-700 outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
+              >
+                <option value="all">All priorities</option>
+                {PRIORITY_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {PRIORITY_LABELS[level]}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-500">
+              Sort by
+              <select
+                value={sortBy}
+                onChange={(event) => setSortBy(event.target.value as StackSort)}
+                className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-xs font-medium text-zinc-700 outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {query || priorityFilter !== "all" || sortBy !== "default" ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-semibold text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                Clear
+              </button>
+            ) : null}
+
+            <span
+              aria-live="polite"
+              className="text-[11px] font-medium text-zinc-400"
+            >
+              {saving ? "Saving..." : ""}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">
           Tech stacks
           <span className="ml-2 text-sm font-normal text-zinc-500">
@@ -495,6 +701,7 @@ export function PreparationView() {
                       className="text-base font-semibold"
                       ariaLabel={`Rename ${stack.name}`}
                     />
+                    <PriorityBadge priority={stack.priority} />
                     <span className="text-xs text-zinc-500">
                       {stackStat?.done ?? 0}/{stackStat?.total ?? 0} checked
                     </span>
@@ -533,14 +740,19 @@ export function PreparationView() {
                       className="overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800"
                     >
                       <div className="flex items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-800/40">
-                        <EditableText
-                          value={topic.title}
-                          onSave={(value) =>
-                            actions.renameTopic(activeTab.id, stack.id, topic.id, value)
-                          }
-                          className="text-sm font-semibold"
-                          ariaLabel={`Rename ${topic.title}`}
-                        />
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <EditableText
+                            value={topic.title}
+                            onSave={(value) =>
+                              actions.renameTopic(activeTab.id, stack.id, topic.id, value)
+                            }
+                            className="text-sm font-semibold"
+                            ariaLabel={`Rename ${topic.title}`}
+                          />
+                          {topic.priority !== stack.priority ? (
+                            <PriorityBadge priority={topic.priority} />
+                          ) : null}
+                        </div>
                         <button
                           type="button"
                           aria-label={`Remove ${topic.title}`}
@@ -643,7 +855,16 @@ export function PreparationView() {
         })}
         {visibleStacks.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-500 dark:border-zinc-700">
-            No stacks match your search. Add a stack or clear the search.
+            <p>No stacks match your search or filters.</p>
+            {query || priorityFilter !== "all" ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="mt-3 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                Clear filters
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
