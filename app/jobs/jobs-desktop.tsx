@@ -29,7 +29,7 @@ import {
   uniqueSorted,
   type SortKey,
 } from "@/app/lib/job-utils";
-import { Edit2, Trash } from "lucide-react";
+import { Edit2, FileText, Trash } from "lucide-react";
 
 const STATUS_STYLES: Record<JobStatus, string> = {
   Saved: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
@@ -43,7 +43,7 @@ const STATUS_STYLES: Record<JobStatus, string> = {
     "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
 };
 
-const COLUMN_COUNT = 11;
+const COLUMN_COUNT = 9;
 
 const headerCell =
   "px-1 py-3 text-left align-bottom text-[11px] font-semibold uppercase tracking-wide text-zinc-500 sm:px-2";
@@ -645,17 +645,15 @@ export function JobsDesktop() {
             <div className="overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800">
               <table className="w-full table-fixed text-left text-sm">
                 <colgroup>
+                  <col style={{ width: "10%" }} />
+                  <col style={{ width: "14%" }} />
                   <col style={{ width: "9%" }} />
-                  <col style={{ width: "12%" }} />
-                  <col style={{ width: "8%" }} />
-                  <col style={{ width: "11%" }} />
                   <col style={{ width: "13%" }} />
-                  <col style={{ width: "8%" }} />
+                  <col style={{ width: "14%" }} />
+                  <col style={{ width: "9%" }} />
                   <col style={{ width: "11%" }} />
-                  <col style={{ width: "11%" }} />
-                  <col style={{ width: "5%" }} />
-                  <col style={{ width: "7%" }} />
-                  <col style={{ width: "5%" }} />
+                  <col style={{ width: "10%" }} />
+                  <col style={{ width: "10%" }} />
                 </colgroup>
                 <thead className="bg-zinc-50 dark:bg-zinc-900">
                   <tr>
@@ -667,9 +665,7 @@ export function JobsDesktop() {
                     <th className={headerCell}>Experience</th>
                     <th className={headerCell}>HR Content</th>
                     <th className={headerCell}>Notes</th>
-                    <th className={headerCell}>JD</th>
-                    <th className={headerCell}>Status</th>
-                    <th className={`${headerCell} text-right`}>Actions</th>
+                    <th className={`${headerCell} text-right`}>Status / JD / Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200 bg-white dark:divide-zinc-800 dark:bg-zinc-950">
@@ -838,42 +834,42 @@ export function JobsDesktop() {
                               }
                             />
                           </td>
-                          <td className={bodyCell}>
-                            <button
-                              type="button"
-                              onClick={() => setViewingJob(job)}
-                              className="w-full break-words rounded-lg border border-zinc-300 px-1 py-1 text-[11px] font-medium leading-tight transition hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                            >
-                              View JD
-                            </button>
-                          </td>
-                          <td className={bodyCell}>
-                            <select
-                              value={job.status}
-                              onChange={(event) =>
-                                handleStatusChange(
-                                  job._id,
-                                  event.target.value as JobStatus,
-                                )
-                              }
-                              className={`w-full min-w-0 max-w-full rounded-full px-2 py-1 text-xs font-medium outline-none ${STATUS_STYLES[job.status]}`}
-                            >
-                              {JOB_STATUSES.map((status) => (
-                                <option key={status} value={status}>
-                                  {status}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
                           <td className={`${bodyCell} text-right`}>
                             <div className="flex items-center justify-end gap-1">
+                              <select
+                                value={job.status}
+                                onChange={(event) =>
+                                  handleStatusChange(
+                                    job._id,
+                                    event.target.value as JobStatus,
+                                  )
+                                }
+                                title={job.status}
+                                aria-label={`Status: ${job.status}`}
+                                className={`w-7 shrink-0 cursor-pointer appearance-none rounded-full py-1 text-center text-xs font-semibold outline-none ${STATUS_STYLES[job.status]}`}
+                              >
+                                {JOB_STATUSES.map((status) => (
+                                  <option key={status} value={status}>
+                                    {status.charAt(0)}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => setViewingJob(job)}
+                                title="Job description"
+                                aria-label={`Open job description for ${job.company}`}
+                                className=" w-fit cursor-pointer rounded-lg border border-zinc-300 px-1 py-1 text-[11px] font-medium leading-tight transition hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800 [&>svg]:h-auto [&>svg]:w-full"
+                              >
+                                <FileText size={14} />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => {
                                   setEditingJob(job);
                                   setFormOpen(true);
                                 }}
-                                className=" text-xs font-medium text-blue-600 hover:underline dark:text-blue-400 [&>svg]:h-auto [&>svg]:w-full"
+                                className=" text-xs cursor-pointer font-medium text-blue-600 hover:underline dark:text-blue-400 [&>svg]:h-auto [&>svg]:w-full"
                                 aria-label={`Edit application at ${job.company}`}
                               >
                                 <Edit2 size={14}></Edit2>
@@ -881,7 +877,7 @@ export function JobsDesktop() {
                               <button
                                 type="button"
                                 onClick={() => handleDelete(job)}
-                                className=" text-xs font-medium text-red-600 hover:underline dark:text-red-400 [&>svg]:h-auto [&>svg]:w-full"
+                                className=" text-xs font-medium cursor-pointer text-red-600 hover:underline dark:text-red-400 [&>svg]:h-auto [&>svg]:w-full"
                                 aria-label={`Delete application at ${job.company}`}
                               >
                                 <Trash size={14}></Trash>
