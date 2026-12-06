@@ -30,17 +30,45 @@ import {
   type SortKey,
 } from "@/app/lib/job-utils";
 import { Edit2, FileText, Trash } from "lucide-react";
+import {
+  Bookmark,
+  Send,
+  MailCheck,
+  ScanSearch,
+  CircleCheckBig,
+  CircleX,
+} from "lucide-react";
+
+
+const STATUS_ICONS = {
+  Saved: Bookmark,
+  Applied: Send,
+  Acknowledge: MailCheck,
+  Screening: ScanSearch,
+  Selected: CircleCheckBig,
+  Rejected: CircleX,
+} as const;
+
 
 const STATUS_STYLES: Record<JobStatus, string> = {
   Saved: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
   Applied: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
-  Interview:
+  Screening:
+    "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+  Acknowledge:
     "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
-  Offer:
+  Selected:
     "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
   Rejected: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300",
-  Withdrawn:
-    "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+};
+
+const ROW_TEXT_STYLES: Record<JobStatus, string> = {
+  Saved: "text-zinc-500 dark:text-zinc-400",
+  Applied: "",
+  Screening: "text-amber-700 dark:text-amber-300",
+  Acknowledge: "text-violet-700 dark:text-violet-300",
+  Selected: "text-emerald-700 dark:text-emerald-300",
+  Rejected: "text-red-600 dark:text-red-400",
 };
 
 const COLUMN_COUNT = 9;
@@ -690,7 +718,7 @@ export function JobsDesktop() {
                       {group.items.map((job) => (
                         <tr
                           key={job._id}
-                          className="align-top transition hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                          className={`align-top transition hover:bg-zinc-50 dark:hover:bg-zinc-900 ${ROW_TEXT_STYLES[job.status]}`}
                         >
                           <td className={`${bodyCell} font-medium`}>
                             <div className="flex min-w-0 flex-col items-start gap-1">
@@ -777,7 +805,7 @@ export function JobsDesktop() {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   title={job.platformUrl}
-                                  className="flex min-w-0 flex-col text-blue-600 hover:underline dark:text-blue-400"
+                                  className="flex min-w-0 flex-col  hover:underline "
                                 >
                                   <span className="block truncate">
                                     {job.platform || "Open link"}
@@ -836,24 +864,32 @@ export function JobsDesktop() {
                           </td>
                           <td className={`${bodyCell} text-right`}>
                             <div className="flex items-center justify-end gap-1">
-                              <select
-                                value={job.status}
-                                onChange={(event) =>
-                                  handleStatusChange(
-                                    job._id,
-                                    event.target.value as JobStatus,
-                                  )
-                                }
-                                title={job.status}
-                                aria-label={`Status: ${job.status}`}
-                                className={`w-7 shrink-0 cursor-pointer appearance-none rounded-full py-1 text-center text-xs font-semibold outline-none ${STATUS_STYLES[job.status]}`}
-                              >
-                                {JOB_STATUSES.map((status) => (
-                                  <option key={status} value={status}>
-                                    {status.charAt(0)}
-                                  </option>
-                                ))}
-                              </select>
+
+                              {(() => {
+                                const Icon = STATUS_ICONS[job.status];
+                                return (
+                                  <div
+                                    title={job.status}
+                                    className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${STATUS_STYLES[job.status]}`}
+                                  >
+                                    <Icon className="h-3.5 w-3.5 pointer-events-none" />
+                                    <select
+                                      value={job.status}
+                                      onChange={(event) =>
+                                        handleStatusChange(job._id, event.target.value as JobStatus)
+                                      }
+                                      aria-label={`Status: ${job.status}`}
+                                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0 bg-black"
+                                    >
+                                      {JOB_STATUSES.map((status) => (
+                                        <option key={status} value={status}>
+                                          {status}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                );
+                              })()}
                               <button
                                 type="button"
                                 onClick={() => setViewingJob(job)}

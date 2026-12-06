@@ -1,11 +1,12 @@
 export const JOB_STATUSES = [
   "Saved",
   "Applied",
-  "Interview",
-  "Offer",
+  "Acknowledge",
+  "Screening",
+  "Selected",
   "Rejected",
-  "Withdrawn",
 ] as const;
+
 
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
@@ -122,4 +123,18 @@ export function isJobStatus(value: unknown): value is JobStatus {
     typeof value === "string" &&
     (JOB_STATUSES as readonly string[]).includes(value)
   );
+}
+
+const LEGACY_STATUS_MAP: Record<string, JobStatus> = {
+  Interview: "Screening",
+  Offer: "Selected",
+  Withdrawn: "Rejected",
+};
+
+export function normalizeJobStatus(value: unknown): JobStatus | null {
+  if (isJobStatus(value)) return value;
+  if (typeof value === "string" && value in LEGACY_STATUS_MAP) {
+    return LEGACY_STATUS_MAP[value];
+  }
+  return null;
 }

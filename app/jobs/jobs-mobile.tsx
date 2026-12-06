@@ -39,13 +39,22 @@ import {
 const STATUS_STYLES: Record<JobStatus, string> = {
   Saved: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
   Applied: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
-  Interview:
+  Acknowledge:
+    "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+  Screening:
     "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
-  Offer:
+  Selected:
     "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
   Rejected: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300",
-  Withdrawn:
-    "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+};
+
+const ROW_TEXT_STYLES: Record<JobStatus, string> = {
+  Saved: "text-zinc-500 dark:text-zinc-400",
+  Applied: "",
+  Acknowledge: "text-amber-700 dark:text-amber-300",
+  Screening: "text-violet-700 dark:text-violet-300",
+  Selected: "text-emerald-700 dark:text-emerald-300",
+  Rejected: "text-red-600 dark:text-red-400",
 };
 
 const inputClass =
@@ -791,10 +800,13 @@ export function JobsMobile() {
                 <div className="flex flex-col gap-3">
                   {group.items.map((job) => {
                     const expanded = expandedId === job._id;
+                    const statusText = ROW_TEXT_STYLES[job.status];
+                    const valueTone =
+                      statusText || "text-zinc-600 dark:text-zinc-300";
                     return (
                       <article
                         key={job._id}
-                        className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+                        className={`rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 ${statusText}`}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
@@ -817,7 +829,7 @@ export function JobsMobile() {
                                 {job.source === "imported" ? "Imp" : "Manual"}
                               </span>
                             </div>
-                            <p className="mt-0.5 line-clamp-2 text-sm text-zinc-600 dark:text-zinc-300">
+                            <p className={`mt-0.5 line-clamp-2 text-sm ${valueTone}`}>
                               {job.role || "—"}
                             </p>
                           </div>
@@ -846,23 +858,23 @@ export function JobsMobile() {
                               size={13}
                               className="mt-0.5 shrink-0 text-zinc-400"
                             />
-                            <span className="truncate text-zinc-600 dark:text-zinc-300">
+                            <span className={`truncate ${valueTone}`}>
                               {job.location || "—"}
                             </span>
                           </div>
-                          <div className="min-w-0 text-zinc-600 dark:text-zinc-300">
+                          <div className={`min-w-0 ${valueTone}`}>
                             <span className="text-zinc-400">Exp: </span>
                             <span className="truncate">
                               {job.experienceExpected || "—"}
                             </span>
                           </div>
-                          <div className="min-w-0 text-zinc-600 dark:text-zinc-300">
+                          <div className={`min-w-0 ${valueTone}`}>
                             <span className="text-zinc-400">Offer: </span>
                             <span className="truncate">
                               {job.salaryOffer || "—"}
                             </span>
                           </div>
-                          <div className="min-w-0 text-zinc-600 dark:text-zinc-300">
+                          <div className={`min-w-0 ${valueTone}`}>
                             <span className="text-zinc-400">Expected: </span>
                             <span className="truncate">
                               {job.salaryExpected || "—"}
@@ -885,7 +897,7 @@ export function JobsMobile() {
                                 </span>
                               </a>
                             ) : (
-                              <span className="text-zinc-600 dark:text-zinc-300">
+                              <span className={valueTone}>
                                 {job.platform}
                               </span>
                             )}

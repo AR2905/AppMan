@@ -27,10 +27,10 @@ import { JOB_STATUSES, type JobStatus } from "@/app/lib/job-types";
 const STATUS_STYLES: Record<JobStatus, string> = {
   Saved: "bg-zinc-400",
   Applied: "bg-blue-500",
-  Interview: "bg-violet-500",
-  Offer: "bg-emerald-500",
+  Acknowledge: "bg-amber-500",
+  Screening: "bg-violet-500",
+  Selected: "bg-emerald-500",
   Rejected: "bg-red-500",
-  Withdrawn: "bg-amber-500",
 };
 
 function StatCard({

@@ -186,7 +186,9 @@ export function useDashboard() {
     );
 
     const activeCount =
-      statusCounts.Applied + statusCounts.Interview + statusCounts.Offer;
+      statusCounts.Applied +
+      statusCounts.Acknowledge +
+      statusCounts.Screening;
 
     const todayProgress = Math.min(todayCount / DAILY_GOAL, 1);
     const weekProgress = Math.min(weekCount / WEEKLY_GOAL, 1);

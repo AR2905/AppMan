@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { buildJobPayload, JobPayloadError } from "@/app/lib/job-payload";
+import { normalizeJobStatus } from "@/app/lib/job-types";
 import { JobApplication } from "@/app/lib/models/job-application";
 import { connectToDatabase } from "@/app/lib/mongodb";
 
@@ -23,7 +24,12 @@ export async function GET() {
     const jobs = await JobApplication.find()
       .sort({ appliedDate: -1, createdAt: -1 })
       .lean();
-    return Response.json({ jobs });
+    return Response.json({
+      jobs: jobs.map((job) => ({
+        ...job,
+        status: normalizeJobStatus(job.status) ?? "Saved",
+      })),
+    });
   } catch (error) {
     return databaseError(error);
   }
