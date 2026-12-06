@@ -71,7 +71,7 @@ const ROW_TEXT_STYLES: Record<JobStatus, string> = {
   Rejected: "text-red-600 dark:text-red-400",
 };
 
-const COLUMN_COUNT = 9;
+const COLUMN_COUNT = 8;
 
 const headerCell =
   "px-1 py-3 text-left align-bottom text-[11px] font-semibold uppercase tracking-wide text-zinc-500 sm:px-2";
@@ -673,24 +673,22 @@ export function JobsDesktop() {
             <div className="overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800">
               <table className="w-full table-fixed text-left text-sm">
                 <colgroup>
-                  <col style={{ width: "10%" }} />
+                  <col style={{ width: "16%" }} />
                   <col style={{ width: "14%" }} />
                   <col style={{ width: "9%" }} />
+                  <col style={{ width: "14%" }} />
                   <col style={{ width: "13%" }} />
-                  <col style={{ width: "14%" }} />
-                  <col style={{ width: "9%" }} />
                   <col style={{ width: "11%" }} />
                   <col style={{ width: "10%" }} />
-                  <col style={{ width: "10%" }} />
+                  <col style={{ width: "13%" }} />
                 </colgroup>
                 <thead className="bg-zinc-50 dark:bg-zinc-900">
                   <tr>
                     <th className={headerCell}>Company</th>
                     <th className={headerCell}>Role</th>
-                    <th className={headerCell}>Location</th>
-                    <th className={headerCell}>Salary</th>
-                    <th className={headerCell}>Platform</th>
                     <th className={headerCell}>Experience</th>
+                    <th className={headerCell}>Platform</th>
+                    <th className={headerCell}>Salary</th>
                     <th className={headerCell}>HR Content</th>
                     <th className={headerCell}>Notes</th>
                     <th className={`${headerCell} text-right`}>Status / JD / Action</th>
@@ -731,6 +729,12 @@ export function JobsDesktop() {
                                   })
                                 }
                               />
+                              <span
+                                className="block w-full truncate text-xs font-normal text-zinc-500"
+                                title={job.location}
+                              >
+                                ({job.location || "—"})
+                              </span>
                               {job.source === "imported" ? (
                                 <span
                                   className="max-w-full opacity-20 truncate rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-950 dark:text-amber-300"
@@ -762,40 +766,14 @@ export function JobsDesktop() {
                           </td>
                           <td className={bodyCell}>
                             <ClampedText
-                              value={job.location}
+                              value={job.experienceExpected}
                               onOpen={() =>
                                 setDialogContent({
-                                  label: "Location",
-                                  value: job.location,
+                                  label: "Experience",
+                                  value: job.experienceExpected,
                                 })
                               }
                             />
-                          </td>
-                          <td className={bodyCell}>
-                            <button
-                              type="button"
-                              title={`Offer: ${job.salaryOffer || "—"}\nExpected: ${job.salaryExpected || "—"}`}
-                              onClick={() =>
-                                setDialogContent({
-                                  label: "Salary",
-                                  value: `Offer: ${job.salaryOffer || "—"}\nExpected: ${job.salaryExpected || "—"}`,
-                                })
-                              }
-                              className="block w-full min-w-0 text-left transition hover:text-blue-600 dark:hover:text-blue-400"
-                            >
-                              <span className="block truncate text-xs text-zinc-500">
-                                Offer
-                              </span>
-                              <span className="block truncate">
-                                {job.salaryOffer || "—"}
-                              </span>
-                              <span className="mt-1 block truncate text-xs text-zinc-500">
-                                Expected
-                              </span>
-                              <span className="block truncate">
-                                {job.salaryExpected || "—"}
-                              </span>
-                            </button>
                           </td>
                           <td className={bodyCell}>
                             {job.platform || job.platformUrl ? (
@@ -830,15 +808,36 @@ export function JobsDesktop() {
                             )}
                           </td>
                           <td className={bodyCell}>
-                            <ClampedText
-                              value={job.experienceExpected}
-                              onOpen={() =>
+                            <button
+                              type="button"
+                              title={`Offer: ${job.salaryOffer || "—"}\nExpected: ${job.salaryExpected || "—"}`}
+                              onClick={() =>
                                 setDialogContent({
-                                  label: "Experience",
-                                  value: job.experienceExpected,
+                                  label: "Salary",
+                                  value: `Offer: ${job.salaryOffer || "—"}\nExpected: ${job.salaryExpected || "—"}`,
                                 })
                               }
-                            />
+                              className="block w-full min-w-0 text-left transition hover:text-blue-600 dark:hover:text-blue-400"
+                            >
+                              <span className="block truncate  ">
+
+                                <span className="text-zinc-500">
+                                  Budget :
+                                </span>
+                                {job.salaryOffer}
+                              </span>
+                              <span className="block truncate">
+
+                              </span>
+                              <span className="mt-1 block truncate ">
+                                <span className="text-zinc-500">
+                                  Asked :
+                                </span> {job.salaryExpected}
+                              </span>
+                              <span className="block truncate">
+
+                              </span>
+                            </button>
                           </td>
                           <td className={bodyCell}>
                             <ClampedText
